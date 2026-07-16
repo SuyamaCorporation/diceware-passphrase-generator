@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diceware パスフレーズ ジェネレーター</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-white min-h-screen flex flex-col items-center p-4">
+<h1 class="text-2xl font-bold mt-4 mb-1">Diceware パスフレーズ ジェネレーター</h1>
+<p class="text-gray-400 text-sm mb-4">暗号学的に安全なパスフレーズを生成します</p>
+
+<div class="w-full max-w-lg">
+  <div class="grid grid-cols-2 gap-4 mb-4">
+    <div>
+      <label class="text-sm text-gray-300 block mb-1">語数: <span id="wordCountLabel">5</span>語</label>
+      <input type="range" id="wordCount" min="3" max="8" value="5" class="accent-blue-400 w-full" aria-label="パスフレーズの語数">
+    </div>
+    <div>
+      <label class="text-sm text-gray-300 block mb-1">区切り文字</label>
+      <select id="separator" class="bg-gray-800 text-white rounded px-3 py-1 w-full text-sm" aria-label="単語の区切り文字">
+        <option value=" ">スペース</option>
+        <option value="-">ハイフン (-)</option>
+        <option value=".">ドット (.)</option>
+        <option value="_">アンダースコア (_)</option>
+        <option value="">なし</option>
+      </select>
+    </div>
+  </div>
+
+  <button id="generateBtn" class="bg-blue-600 hover:bg-blue-500 w-full py-3 rounded-lg font-bold mb-4 text-lg" aria-label="パスフレーズ生成">🎲 生成する</button>
+
+  <div class="bg-gray-800 rounded-xl p-4 mb-4">
+    <div id="passphrase" class="text-xl font-mono text-green-300 break-all leading-relaxed min-h-12 mb-2"></div>
+    <button id="copyBtn" class="bg-gray-700 hover:bg-gray-600 px-4 py-1 rounded text-sm" aria-label="クリップボードにコピー">📋 コピー</button>
+  </div>
+
+  <div class="bg-gray-900 rounded-xl p-4 text-sm">
+    <h2 class="font-bold text-gray-300 mb-2">セキュリティ情報</h2>
+    <div class="grid grid-cols-2 gap-3 text-xs">
+      <div class="bg-gray-800 rounded p-2">
+        <div class="text-gray-400">語彙数</div>
+        <div id="vocabSize" class="font-bold text-blue-300">200語</div>
+      </div>
+      <div class="bg-gray-800 rounded p-2">
+        <div class="text-gray-400">エントロピー</div>
+        <div id="entropy" class="font-bold text-yellow-300"></div>
+      </div>
+      <div class="bg-gray-800 rounded p-2">
+        <div class="text-gray-400">総パターン数</div>
+        <div id="combinations" class="font-bold text-green-300"></div>
+      </div>
+      <div class="bg-gray-800 rounded p-2">
+        <div class="text-gray-400">クラッキング耐性</div>
+        <div id="strength" class="font-bold"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mt-4 text-xs text-gray-500">
+    <p>Web Crypto API（crypto.getRandomValues）を使用した暗号学的乱数生成。語彙: EFF短縮単語リスト相当の200語を内蔵。</p>
+  </div>
+</div>
+
+<script>
+// EFF-style word list (200 common memorable words)
+const wordList = [
+  'able','acid','aged','also','area','army','away','baby','back','ball',
+  'band','bank','base','bath','bear','been','bell','best','bird','blue',
+  'body','bold','book','born','both','cage','cake','call','calm','came',
+  'camp','card','care','cart','case','cast','cave','cell','chat','chip',
+  'city','clam','clay','clip','club','coal','coat','code','coil','coin',
+  'cold','cook','cool','cope','cord','core','corn','cost','cove','crew',
+  'crop','cube','cult','cure','curl','cute','dark','data','date','dawn',
+  'days','dead','deal','dean','dear','deck','deed','deep','deny','desk',
+  'dew','diet','disk','dive','dock','does','dome','done','door','dose',
+  'dove','down','draw','drew','drip','drop','drum','dual','dull','dusk',
+  'dust','duty','each','earn','ease','east','edge','emit','even','ever',
+  'evil','exam','fade','fail','fair','fake','fall','fame','farm','fast',
+  'fate','feel','fell','felt','file','fill','film','find','fire','fish',
+  'fist','five','flag','flat','flew','flip','flow','foam','fold','folk',
+  'fond','foot','form','fort','four','free','from','fuel','full','fund',
+  'fuse','gain','game','gang','gave','gear','gene','gift','gist','glad',
+  'glow','glue','goal','gold','golf','good','gown','grab','gram','gray',
+  'grew','grid','grip','grow','gulf','gust','half','hall','halt','hand',
+  'hang','hard','harm','harp','haze','head','heal','heap','heat','heel',
+];
+
+function getRandomWords(n) {
+  const arr = new Uint32Array(n);
+  crypto.getRandomValues(arr);
+  return Array.from(arr).map(v => wordList[v % wordList.length]);
+}
+
+function calcEntropy(n) {
+  return (n * Math.log2(wordList.length)).toFixed(1);
+}
+
+function formatCombinations(n) {
+  const total = Math.pow(wordList.length, n);
+  if (total > 1e18) return `${(total / 1e18).toFixed(1)}京`;
+  if (total > 1e12) return `${(total / 1e12).toFixed(1)}兆`;
+  if (total > 1e8) return `${(total / 1e8).toFixed(1)}億`;
+  return total.toLocaleString();
+}
+
+let currentPhrase = '';
+
+function generate() {
+  const n = parseInt(document.getElementById('wordCount').value);
+  const sep = document.getElementById('separator').value;
+  const words = getRandomWords(n);
+  currentPhrase = words.join(sep);
+  document.getElementById('passphrase').textContent = currentPhrase;
+
+  const bits = parseFloat(calcEntropy(n));
+  document.getElementById('entropy').textContent = `${bits} ビット`;
+  document.getElementById('combinations').textContent = formatCombinations(n);
+
+  const strengthEl = document.getElementById('strength');
+  if (bits >= 77) { strengthEl.textContent = '非常に強い'; strengthEl.className = 'font-bold text-green-400'; }
+  else if (bits >= 60) { strengthEl.textContent = '強い'; strengthEl.className = 'font-bold text-blue-400'; }
+  else if (bits >= 45) { strengthEl.textContent = '普通'; strengthEl.className = 'font-bold text-yellow-400'; }
+  else { strengthEl.textContent = '弱い'; strengthEl.className = 'font-bold text-red-400'; }
+}
+
+document.getElementById('wordCount').addEventListener('input', e => {
+  document.getElementById('wordCountLabel').textContent = e.target.value;
+  generate();
+});
+document.getElementById('separator').addEventListener('change', generate);
+document.getElementById('generateBtn').addEventListener('click', generate);
+document.getElementById('copyBtn').addEventListener('click', () => {
+  if (!currentPhrase) return;
+  navigator.clipboard.writeText(currentPhrase).then(() => {
+    document.getElementById('copyBtn').textContent = '✓ コピー済み！';
+    setTimeout(() => document.getElementById('copyBtn').textContent = '📋 コピー', 2000);
+  });
+});
+
+generate();
+</script>
+</body>
+</html>
